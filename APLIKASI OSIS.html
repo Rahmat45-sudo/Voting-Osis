@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>E-Voting OSIS - SMP Islam NW Kumbung</title>
+  <!-- Tailwind CSS & FontAwesome CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- SheetJS Library untuk Excel Import & Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  
+  <style>
+    @media print {
+      body { background: white !important; }
+      header, #tab-voting, .no-print { display: none !important; }
+      #tab-admin { display: block !important; }
+      .print-only-shadow-none { shadow: none !important; border: 1px solid #ccc !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+  <!-- Header Sekolah -->
+  <header class="bg-green-700 text-white shadow-lg p-4">
+    <div class="container mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <i class="fa-solid fa-vote-yea text-3xl text-yellow-300"></i>
+        <div>
+          <h1 class="text-xl font-bold tracking-wide">E-VOTING OSIS</h1>
+          <p class="text-xs text-green-100">SMP Islam NW Kumbung</p>
+        </div>
+      </div>
+      <button onclick="switchTab('admin')" class="text-xs bg-green-800 hover:bg-green-900 px-3 py-2 rounded-lg transition">
+        <i class="fa-solid fa-lock mr-1"></i> Admin Panel
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="container mx-auto max-w-4xl p-4 flex-grow">
+
+    <!-- TAB 1: AREA PEMILIHAN (USER) -->
+    <section id="tab-voting" class="block">
+      <!-- Input Token Form -->
+      <div id="token-card" class="bg-white rounded-xl shadow-md p-6 mb-6 border border-slate-200">
+        <h2 class="text-lg font-bold text-slate-700 mb-2">
+          <i class="fa-solid fa-key text-yellow-500 mr-2"></i>Masukkan NIS / NISN / Token
+        </h2>
+        <p class="text-sm text-slate-500 mb-4">Gunakan Token / NISN yang diberikan panitia untuk melakukan pemungutan suara.</p>
+        <div class="flex gap-2">
+          <input type="text" id="input-token" placeholder="Masukkan Token..." 
+            class="uppercase flex-grow px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-600">
+          <button onclick="validateToken()" class="bg-green-600 hover:bg-green-700 text-white font-semibold px-6 py-2 rounded-lg transition">
+            Gunakan Token
+          </button>
+        </div>
+        <p id="token-msg" class="text-sm font-semibold mt-2 hidden"></p>
+      </div>
+
+      <!-- Daftar Paslon (Kandidat) -->
+      <div id="kandidat-container" class="opacity-50 pointer-events-none transition-all duration-300">
+        <h2 class="text-xl font-bold text-slate-800 mb-4">Daftar Calon Ketua & Wakil Ketua OSIS</h2>
+        <div id="kandidat-list" class="grid md:grid-cols-2 gap-6">
+          <!-- Dynamic JS Injection -->
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PANEL ADMIN (PANITIA) -->
+    <section id="tab-admin" class="hidden">
+      <div class="bg-white rounded-xl shadow-md p-6 mb-6 print-only-shadow-none">
+        
+        <!-- Action Top Bar -->
+        <div class="flex justify-between items-center mb-6 no-print">
+          <h2 class="text-xl font-bold text-slate-800"><i class="fa-solid fa-chart-pie mr-2 text-green-600"></i>Panel Rekapitulasi & Admin</h2>
+          <div class="flex gap-2">
+            <button onclick="window.print()" class="text-xs bg-slate-700 hover:bg-slate-800 text-white px-3 py-2 rounded-lg transition">
+              <i class="fa-solid fa-print mr-1"></i> Cetak Laporan PDF
+            </button>
+            <button onclick="switchTab('voting')" class="text-xs bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded-lg transition">
+              &larr; Ke Tampilan Voting
+            </button>
+          </div>
+        </div>
+
+        <!-- HEADER LAPORAN KHUSUS CETAK/PRINT -->
+        <div class="hidden print:block text-center mb-6 border-b pb-4">
+          <h2 class="text-2xl font-bold text-slate-800">LAPORAN HASIL REKAPITULASI E-VOTING OSIS</h2>
+          <p class="text-sm text-slate-600">SMP ISLAM NW KUMBUNG</p>
+          <p class="text-xs text-slate-500 mt-1">Sistem Dikembangkan oleh: <strong>Rahmat Gufron Tsani, MCE.</strong></p>
+          <p class="text-xs text-slate-400 mt-0.5">Dicetak pada: <span id="print-date"></span></p>
+        </div>
+
+        <!-- WIDGET REKAPITULASI PEMILIHAN -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <div class="bg-green-50 border border-green-200 p-4 rounded-xl text-center">
+            <p class="text-xs text-green-700 font-semibold mb-1">Total Hak Pilih (Token)</p>
+            <p id="stat-total-voters" class="text-2xl font-black text-green-800">0</p>
+          </div>
+          <div class="bg-blue-50 border border-blue-200 p-4 rounded-xl text-center">
+            <p class="text-xs text-blue-700 font-semibold mb-1">Suara Masuk</p>
+            <p id="stat-voted" class="text-2xl font-black text-blue-800">0</p>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 p-4 rounded-xl text-center">
+            <p class="text-xs text-amber-700 font-semibold mb-1">Belum Memilih</p>
+            <p id="stat-unvoted" class="text-2xl font-black text-amber-800">0</p>
+          </div>
+          <div class="bg-purple-50 border border-purple-200 p-4 rounded-xl text-center">
+            <p class="text-xs text-purple-700 font-semibold mb-1">Partisipasi Pemilih</p>
+            <p id="stat-turnout" class="text-2xl font-black text-purple-800">0%</p>
+          </div>
+        </div>
+
+        <!-- KOTAK LEADERBOARD PASLON TERPILIH (PEMENANG) -->
+        <div id="leaderboard-winner-card" class="mb-8">
+          <!-- Dynamic Winner Card -->
+        </div>
+
+        <!-- GRAFIK & PEROLEHAN SUARA ALL PASLON -->
+        <h3 class="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-list-ol text-green-600"></i> Peringkat Perolehan Suara (Leaderboard)
+        </h3>
+        <div id="admin-results" class="space-y-4 mb-8">
+          <!-- Dynamic Results Bar -->
+        </div>
+
+        <hr class="my-6 no-print">
+
+        <!-- KOTAK FITUR: KELOLA PASLON & VISI MISI -->
+        <div class="bg-slate-50 border border-slate-200 p-5 rounded-xl mb-6 no-print">
+          <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-users-gear text-green-600"></i> Kelola Paslon (Ketua, Wakil, Visi & Misi)
+          </h3>
+          <form onsubmit="saveKandidat(event)" class="space-y-3">
+            <div class="grid md:grid-cols-3 gap-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-600">No. Urut Paslon</label>
+                <input type="number" id="paslon-no" placeholder="Contoh: 1" required class="w-full border px-3 py-1.5 text-sm rounded-lg">
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Nama Calon Ketua</label>
+                <input type="text" id="paslon-ketua" placeholder="Nama Ketua" required class="w-full border px-3 py-1.5 text-sm rounded-lg">
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Nama Calon Wakil</label>
+                <input type="text" id="paslon-wakil" placeholder="Nama Wakil" required class="w-full border px-3 py-1.5 text-sm rounded-lg">
+              </div>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Visi</label>
+                <textarea id="paslon-visi" rows="2" placeholder="Tuliskan Visi Paslon..." required class="w-full border px-3 py-1.5 text-sm rounded-lg"></textarea>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Misi</label>
+                <textarea id="paslon-misi" rows="2" placeholder="Tuliskan Misi Paslon..." required class="w-full border px-3 py-1.5 text-sm rounded-lg"></textarea>
+              </div>
+            </div>
+
+            <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-semibold text-sm px-4 py-2 rounded-lg transition">
+              <i class="fa-solid fa-plus mr-1"></i> Simpan / Tambahkan Paslon
+            </button>
+          </form>
+        </div>
+
+        <!-- FITUR AI TOKEN GENERATOR -->
+        <div class="bg-gradient-to-r from-emerald-900 to-green-800 text-white p-5 rounded-xl mb-6 shadow-md no-print">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-base flex items-center gap-2">
+              <i class="fa-solid fa-wand-magic-sparkles text-yellow-300 text-lg"></i> AI Token Generator
+            </h3>
+            <span class="text-xs bg-green-700 px-2 py-1 rounded text-yellow-200 font-mono">Auto-Generate</span>
+          </div>
+          <p class="text-xs text-green-100 mb-4">
+            Biarkan sistem AI membuat token acak unik yang aman secara otomatis.
+          </p>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input type="number" id="ai-count" value="25" min="1" max="500" 
+              class="w-24 px-3 py-1.5 text-sm rounded-lg text-slate-800 border font-bold text-center focus:outline-none">
+            <span class="text-xs text-green-100">Token</span>
+            
+            <button onclick="generateAITokens()" class="bg-yellow-400 hover:bg-yellow-300 text-slate-900 font-bold text-sm px-4 py-1.5 rounded-lg transition shadow">
+              <i class="fa-solid fa-bolt mr-1"></i> Generate Sekarang
+            </button>
+            
+            <button onclick="exportTokensToExcel()" class="bg-white/20 hover:bg-white/30 text-white text-sm px-4 py-1.5 rounded-lg transition ml-auto">
+              <i class="fa-solid fa-download mr-1"></i> Download Excel
+            </button>
+          </div>
+        </div>
+
+        <!-- KOTAK FITUR: UPLOAD EXCEL / CSV -->
+        <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl mb-6 no-print">
+          <h3 class="font-bold text-slate-700 mb-2">
+            <i class="fa-solid fa-file-excel mr-2 text-green-600"></i>Upload Token dari File Excel (.xlsx / .csv)
+          </h3>
+          <p class="text-xs text-slate-500 mb-3">
+            Format Excel: Masukkan NIS/NISN di <strong>Kolom A</strong>.
+          </p>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input type="file" id="excel-file" accept=".xlsx, .xls, .csv" 
+              class="text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-green-100 file:text-green-700 hover:file:bg-green-200">
+            <button onclick="uploadExcelTokens()" class="bg-green-600 hover:bg-green-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition">
+              <i class="fa-solid fa-upload mr-1"></i> Import File
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabel Token -->
+        <h3 class="font-bold text-slate-700 mb-2"><i class="fa-solid fa-list-check mr-2"></i>Manajemen Token Terdaftar</h3>
+        <div class="overflow-x-auto max-h-60 border rounded-lg mb-6">
+          <table class="w-full text-sm text-left text-slate-600">
+            <thead class="bg-slate-100 text-slate-700 sticky top-0">
+              <tr>
+                <th class="p-2 border-b">No.</th>
+                <th class="p-2 border-b">Kode Token / NISN</th>
+                <th class="p-2 border-b">Status</th>
+              </tr>
+            </thead>
+            <tbody id="token-table">
+              <!-- Dynamic Tokens -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt-6 pt-4 border-t flex justify-end no-print">
+          <button onclick="resetData()" class="bg-red-500 hover:bg-red-600 text-white text-xs px-3 py-2 rounded-lg">
+            <i class="fa-solid fa-trash mr-1"></i> Reset Semua Data
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER DENGAN NAMA PENGEMBANG -->
+  <footer class="bg-slate-800 text-slate-400 text-center py-4 text-xs mt-auto">
+    <p>&copy; SMP Islam NW Kumbung - Proyek Demokrasi Sekolah</p>
+    <p class="text-slate-500 text-[11px] mt-1">
+      Developed with <i class="fa-solid fa-heart text-red-500 mx-0.5"></i> by <strong class="text-slate-300">Rahmat Gufron Tsani, MCE.</strong>
+    </p>
+  </footer>
+
+  <!-- LOGIKA PEMROGRAMAN (JAVASCRIPT) -->
+  <script>
+    // Data Default kandidat jika belum ada
+    const defaultKandidat = [
+      {
+        id: 1,
+        ketua: "Ahmad Dani",
+        wakil: "Siti Fatimah",
+        visi: "Mewujudkan OSIS SMP Islam NW Kumbung yang aktif, religius, dan berprestasi.",
+        misi: "1. Mengadakan kegiatan keagamaan rutin.\n2. Mengembangkan minat bakat siswa.",
+        foto: "https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&q=80&w=400"
+      },
+      {
+        id: 2,
+        ketua: "Muhammad Rayhan",
+        wakil: "Nur Aini",
+        visi: "Mengembangkan potensi siswa berbasis IT dan berakhlakul karimah.",
+        misi: "1. Meningkatkan literasi digital sekolah.\n2. Menjaga kedisiplinan dan kebersihan lingkungan.",
+        foto: "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&q=80&w=400"
+      }
+    ];
+
+    let kandidat = JSON.parse(localStorage.getItem('nwk_kandidat')) || defaultKandidat;
+    let tokens = JSON.parse(localStorage.getItem('nwk_tokens')) || [];
+    let votes = JSON.parse(localStorage.getItem('nwk_votes')) || {};
+    let activeToken = null;
+
+    function init() {
+      renderKandidat();
+      renderAdminResults();
+      renderTokenTable();
+      document.getElementById('print-date').textContent = new Date().toLocaleDateString('id-ID', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+    }
+
+    // Render Tampilan Paslon (Ketua, Wakil, Visi & Misi)
+    function renderKandidat() {
+      const container = document.getElementById('kandidat-list');
+      container.innerHTML = '';
+      
+      kandidat.forEach(k => {
+        container.innerHTML += `
+          <div class="bg-white rounded-xl shadow-md overflow-hidden border border-slate-200 flex flex-col justify-between">
+            <div>
+              <div class="bg-green-700 text-white px-4 py-2 font-bold text-center text-sm">
+                PASLON 0${k.id}
+              </div>
+              <img src="${k.foto}" alt="Paslon ${k.id}" class="w-full h-48 object-cover">
+              <div class="p-4 space-y-3">
+                <div>
+                  <h3 class="font-bold text-base text-slate-800">
+                    <i class="fa-solid fa-user text-green-600 mr-1"></i> ${k.ketua}
+                  </h3>
+                  <p class="text-xs text-slate-500 font-semibold">
+                    <i class="fa-solid fa-user-group text-slate-400 mr-1"></i> Wakil: ${k.wakil}
+                  </p>
+                </div>
+                
+                <div class="bg-slate-50 p-2.5 rounded-lg border text-xs text-slate-600 space-y-2">
+                  <div>
+                    <strong class="text-slate-800 block mb-0.5"><i class="fa-solid fa-eye text-yellow-500 mr-1"></i>Visi:</strong>
+                    <p class="italic">"${k.visi}"</p>
+                  </div>
+                  <div>
+                    <strong class="text-slate-800 block mb-0.5"><i class="fa-solid fa-bullseye text-red-500 mr-1"></i>Misi:</strong>
+                    <p class="whitespace-pre-line">${k.misi}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="p-4 bg-slate-50 border-t">
+              <button onclick="vote(${k.id})" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded-lg transition shadow">
+                Pilih Paslon 0${k.id}
+              </button>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // Fungsi Menyimpan Paslon Baru dari Admin
+    function saveKandidat(e) {
+      e.preventDefault();
+      const id = parseInt(document.getElementById('paslon-no').value);
+      const ketua = document.getElementById('paslon-ketua').value;
+      const wakil = document.getElementById('paslon-wakil').value;
+      const visi = document.getElementById('paslon-visi').value;
+      const misi = document.getElementById('paslon-misi').value;
+
+      const index = kandidat.findIndex(k => k.id === id);
+      const dataPaslon = {
+        id: id,
+        ketua: ketua,
+        wakil: wakil,
+        visi: visi,
+        misi: misi,
+        foto: "https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&q=80&w=400"
+      };
+
+      if (index !== -1) {
+        kandidat[index] = dataPaslon;
+      } else {
+        kandidat.push(dataPaslon);
+      }
+
+      kandidat.sort((a, b) => a.id - b.id);
+
+      localStorage.setItem('nwk_kandidat', JSON.stringify(kandidat));
+      renderKandidat();
+      renderAdminResults();
+      
+      e.target.reset();
+      alert(`Data Paslon 0${id} berhasil disimpan!`);
+    }
+
+    function validateToken() {
+      const input = document.getElementById('input-token').value.trim().toUpperCase();
+      const msg = document.getElementById('token-msg');
+      const container = document.getElementById('kandidat-container');
+
+      const foundToken = tokens.find(t => t.code === input);
+
+      if (!foundToken) {
+        msg.textContent = "Token / NISN tidak terdaftar! Harap hubungi panitia.";
+        msg.className = "text-sm font-semibold mt-2 text-red-600 block";
+        container.classList.add('opacity-50', 'pointer-events-none');
+        activeToken = null;
+      } else if (foundToken.used) {
+        msg.textContent = "Token / NISN ini sudah digunakan untuk memilih!";
+        msg.className = "text-sm font-semibold mt-2 text-red-600 block";
+        container.classList.add('opacity-50', 'pointer-events-none');
+        activeToken = null;
+      } else {
+        msg.textContent = "Token Valid! Silahkan pilih pasangan calon di bawah.";
+        msg.className = "text-sm font-semibold mt-2 text-green-600 block";
+        container.classList.remove('opacity-50', 'pointer-events-none');
+        activeToken = input;
+      }
+    }
+
+    function vote(kandidatId) {
+      if (!activeToken) return;
+
+      if (confirm("Apakah Anda yakin ingin memilih pasangan calon ini? Pilihan tidak dapat diubah.")) {
+        votes[kandidatId] = (votes[kandidatId] || 0) + 1;
+        localStorage.setItem('nwk_votes', JSON.stringify(votes));
+
+        const tokenObj = tokens.find(t => t.code === activeToken);
+        if (tokenObj) tokenObj.used = true;
+        localStorage.setItem('nwk_tokens', JSON.stringify(tokens));
+
+        alert("Terima kasih! Suara Anda berhasil direkam.");
+        
+        document.getElementById('input-token').value = '';
+        document.getElementById('token-msg').className = 'hidden';
+        document.getElementById('kandidat-container').classList.add('opacity-50', 'pointer-events-none');
+        activeToken = null;
+
+        renderAdminResults();
+        renderTokenTable();
+      }
+    }
+
+    // FUNGSI REKAPITULASI & LEADERBOARD PEMENANG
+    function renderAdminResults() {
+      const resultsContainer = document.getElementById('admin-results');
+      const winnerContainer = document.getElementById('leaderboard-winner-card');
+
+      // Hitung Statistik Pemilihan
+      let totalVoters = tokens.length;
+      let totalVotes = Object.values(votes).reduce((a, b) => a + b, 0);
+      let unvoted = totalVoters - totalVotes;
+      let turnout = totalVoters > 0 ? Math.round((totalVotes / totalVoters) * 100) : 0;
+
+      document.getElementById('stat-total-voters').textContent = totalVoters;
+      document.getElementById('stat-voted').textContent = totalVotes;
+      document.getElementById('stat-unvoted').textContent = unvoted < 0 ? 0 : unvoted;
+      document.getElementById('stat-turnout').textContent = `${turnout}%`;
+
+      // Buat Peringkat Leaderboard
+      let leaderboard = kandidat.map(k => {
+        let count = votes[k.id] || 0;
+        let percent = totalVotes > 0 ? ((count / totalVotes) * 100).toFixed(1) : 0;
+        return { ...k, count, percent: parseFloat(percent) };
+      });
+
+      // Urutkan dari Suara Terbanyak
+      leaderboard.sort((a, b) => b.count - a.count);
+
+      // Render Kartu Pemenang (Peringkat 1)
+      if (totalVotes > 0 && leaderboard.length > 0) {
+        let winner = leaderboard[0];
+        let runnerUp = leaderboard[1] || { count: 0 };
+        let margin = winner.count - runnerUp.count;
+
+        winnerContainer.innerHTML = `
+          <div class="bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 p-1 rounded-2xl shadow-lg">
+            <div class="bg-white p-6 rounded-[14px]">
+              <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="flex items-center gap-4">
+                  <div class="relative">
+                    <img src="${winner.foto}" class="w-20 h-20 rounded-full object-cover border-4 border-yellow-400 shadow">
+                    <span class="absolute -top-2 -left-2 bg-yellow-400 text-slate-900 text-xs font-black px-2 py-0.5 rounded-full shadow">
+                      <i class="fa-solid fa-crown mr-1"></i>TERPILIH
+                    </span>
+                  </div>
+                  <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                      Paslon Terpilih (0${winner.id})
+                    </span>
+                    <h3 class="text-xl font-extrabold text-slate-800 mt-1">${winner.ketua}</h3>
+                    <p class="text-sm font-semibold text-slate-600">& Wakil: ${winner.wakil}</p>
+                  </div>
+                </div>
+
+                <div class="text-right flex md:flex-col justify-between w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0">
+                  <div>
+                    <span class="text-3xl font-black text-amber-600">${winner.count}</span>
+                    <span class="text-sm text-slate-500 font-bold"> Suara (${winner.percent}%)</span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1">
+                    <i class="fa-solid fa-chart-line text-green-600 mr-1"></i> Unggul +${margin} suara dari posisi ke-2
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        winnerContainer.innerHTML = `
+          <div class="bg-slate-100 border border-slate-200 p-6 rounded-xl text-center text-slate-500 text-sm">
+            <i class="fa-solid fa-trophy text-3xl text-slate-300 mb-2"></i>
+            <p>Pemungutan suara belum dimulai atau belum ada suara masuk.</p>
+          </div>
+        `;
+      }
+
+      // Render Peringkat Lengkap
+      resultsContainer.innerHTML = '';
+      const medals = ['🥇 Rank 1', '🥈 Rank 2', '🥉 Rank 3'];
+
+      leaderboard.forEach((k, index) => {
+        let medal = medals[index] || `Rank ${index + 1}`;
+        resultsContainer.innerHTML += `
+          <div class="bg-slate-50 border p-4 rounded-xl space-y-2">
+            <div class="flex justify-between items-center text-sm font-bold">
+              <div class="flex items-center gap-2">
+                <span class="text-xs bg-slate-200 px-2 py-1 rounded font-bold">${medal}</span>
+                <span class="text-slate-800">Paslon 0${k.id}: ${k.ketua} & ${k.wakil}</span>
+              </div>
+              <span class="text-slate-700">${k.count} Suara (${k.percent}%)</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+              <div class="bg-green-600 h-3 rounded-full transition-all duration-500" style="width: ${k.percent}%"></div>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function renderTokenTable() {
+      const tbody = document.getElementById('token-table');
+      tbody.innerHTML = '';
+      if(tokens.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" class="p-3 text-center text-xs text-slate-400">Belum ada token. Gunakan AI Generator atau Upload Excel di atas.</td></tr>`;
+        return;
+      }
+      tokens.forEach((t, index) => {
+        tbody.innerHTML += `
+          <tr class="border-b">
+            <td class="p-2 border-b text-xs">${index + 1}</td>
+            <td class="p-2 border-b font-mono font-bold">${t.code}</td>
+            <td class="p-2 border-b">
+              ${t.used 
+                ? '<span class="bg-red-100 text-red-700 text-xs px-2 py-0.5 rounded">Sudah Memilih</span>' 
+                : '<span class="bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded">Belum Memilih</span>'}
+            </td>
+          </tr>
+        `;
+      });
+    }
+
+    function generateAITokens() {
+      const countInput = document.getElementById('ai-count');
+      const count = parseInt(countInput.value) || 25;
+      
+      let created = 0;
+      const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+      for (let i = 0; i < count; i++) {
+        let randomPart = "";
+        for (let j = 0; j < 4; j++) {
+          randomPart += charset.charAt(Math.floor(Math.random() * charset.length));
+        }
+        
+        let tokenCode = `NWK-${randomPart}`;
+
+        if (!tokens.some(t => t.code === tokenCode)) {
+          tokens.push({ code: tokenCode, used: false });
+          created++;
+        }
+      }
+
+      localStorage.setItem('nwk_tokens', JSON.stringify(tokens));
+      renderTokenTable();
+      renderAdminResults();
+      alert(`AI Berhasil meng-generate ${created} token unik baru!`);
+    }
+
+    function exportTokensToExcel() {
+      if (tokens.length === 0) {
+        alert("Tidak ada token untuk diunduh!");
+        return;
+      }
+
+      const excelData = tokens.map((t, i) => ({
+        "No": i + 1,
+        "Kode Token": t.code,
+        "Status": t.used ? "Sudah Memilih" : "Belum Memilih"
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(excelData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Daftar Token");
+
+      XLSX.writeFile(workbook, "Token_Pemilihan_OSIS_NWK.xlsx");
+    }
+
+    function uploadExcelTokens() {
+      const fileInput = document.getElementById('excel-file');
+      const file = fileInput.files[0];
+
+      if (!file) {
+        alert("Pilih file Excel (.xlsx) atau (.csv) terlebih dahulu!");
+        return;
+      }
+
+      const reader = new FileReader();
+
+      reader.onload = function (e) {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+        let addedCount = 0;
+
+        jsonData.forEach(row => {
+          if (row[0]) {
+            let codeStr = String(row[0]).trim().toUpperCase();
+            if (codeStr !== 'NIS' && codeStr !== 'NISN' && codeStr !== '' && codeStr !== 'KODE TOKEN') {
+              if (!tokens.some(t => t.code === codeStr)) {
+                tokens.push({ code: codeStr, used: false });
+                addedCount++;
+              }
+            }
+          }
+        });
+
+        localStorage.setItem('nwk_tokens', JSON.stringify(tokens));
+        renderTokenTable();
+        renderAdminResults();
+        fileInput.value = '';
+        alert(`Berhasil menambahkan ${addedCount} token dari file Excel!`);
+      };
+
+      reader.readAsArrayBuffer(file);
+    }
+
+    function switchTab(tabName) {
+      if(tabName === 'admin') {
+        let pass = prompt("Masukkan Kata Sandi Panitia:");
+        if(pass !== "admin123") {
+          alert("Sandi Salah!");
+          return;
+        }
+        document.getElementById('tab-voting').classList.add('hidden');
+        document.getElementById('tab-admin').classList.remove('hidden');
+        renderAdminResults();
+      } else {
+        document.getElementById('tab-admin').classList.add('hidden');
+        document.getElementById('tab-voting').classList.remove('hidden');
+      }
+    }
+
+    function resetData() {
+      if(confirm("Apakah Anda yakin ingin menghapus seluruh data suara dan token?")) {
+        localStorage.clear();
+        location.reload();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
